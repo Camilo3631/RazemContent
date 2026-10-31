@@ -18,9 +18,24 @@ dotenv.config();
 const app = express();
 const httpServer = createServer(app);
 
+// Orígenes permitidos (web, desarrollo y apps móviles Capacitor)
+const allowedOrigins = [
+  ...new Set(
+    [
+      process.env.FRONTEND_URL,
+      'https://razemconnect.vercel.app',
+      'http://localhost:3000',
+      'http://localhost:5173',
+      'capacitor://localhost', // app iOS (Capacitor)
+      'ionic://localhost',     // por si acaso
+      'http://localhost'       // app Android (Capacitor)
+    ].filter(Boolean)
+  )
+];
+
 const io = new Server(httpServer, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'https://razemconnect.vercel.app',
+    origin: allowedOrigins,
     credentials: true
   },
   path: '/socket.io/',
@@ -33,7 +48,7 @@ app.locals.io = io;
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'https://razemconnect.vercel.app',
+    origin: allowedOrigins,
     credentials: true
   })
 );
