@@ -12,6 +12,7 @@ import usersRouter from './routes/users.js';
 import contactsRouter from './routes/contacts.js';
 import messagesRouter from './routes/messages.js';
 import translateRoutes from './routes/translate.routes.js';
+/*import passwordRoutes from './routes/password.js' */
 import { socketManager } from './managers/socketManager.js';
 
 const app = express();
@@ -62,6 +63,7 @@ app.use('/api', usersRouter);
 app.use('/api', contactsRouter);
 app.use('/api', messagesRouter);
 app.use('/api', translateRoutes);
+/*app.use('/api', passwordRoutes); */
 
 socketManager(io);
 
