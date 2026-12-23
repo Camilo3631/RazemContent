@@ -9,8 +9,5 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "nodemailer": "^10.6.3"
-  }
+  "type": "commonjs"
 }

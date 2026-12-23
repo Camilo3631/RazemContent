@@ -12,18 +12,18 @@ import usersRouter from './routes/users.js';
 import contactsRouter from './routes/contacts.js';
 import messagesRouter from './routes/messages.js';
 import translateRoutes from './routes/translate.routes.js';
-import passwordRoutes from './routes/password.js' 
+import passwordRoutes from './routes/password.js';
 import { socketManager } from './managers/socketManager.js';
 
 const app = express();
 const httpServer = createServer(app);
 
-// Orígenes permitidos (web, desarrollo y apps móviles Capacitor)
+
 const allowedOrigins = [
   ...new Set(
     [
       process.env.FRONTEND_URL,
-      'https://razemconnect.vercel.app',
+      'https://razemcontent.vercel.app',
       'http://localhost:3000',
       'http://localhost:5173',
       'capacitor://localhost', // app iOS (Capacitor)
@@ -35,7 +35,6 @@ const allowedOrigins = [
 
 const io = new Server(httpServer, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'https://razemcontent.vercel.app/',
     origin: allowedOrigins,
     credentials: true
   },
@@ -49,8 +48,9 @@ app.locals.io = io;
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'https://razemcontent.vercel.app/',
-    credentials: true
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
   })
 );
 
@@ -64,7 +64,7 @@ app.use('/api', usersRouter);
 app.use('/api', contactsRouter);
 app.use('/api', messagesRouter);
 app.use('/api', translateRoutes);
-app.use('/api', passwordRoutes); 
+app.use('/api', passwordRoutes);
 
 socketManager(io);
 
