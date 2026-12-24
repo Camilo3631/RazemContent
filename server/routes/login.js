@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import crypto from 'crypto';
 
 const router = Router();
@@ -15,15 +15,7 @@ const CAMPOS_CODIGO = {
   loginIntentos: ''
 };
 
-const transporte = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASSWORD
-  }
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const plantillaCodigo = (codigo) => `
   <div style="font-family: Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; color: #000000;">
@@ -45,9 +37,9 @@ const plantillaCodigo = (codigo) => `
 
 router.post('/login', async (req, res) => {
   try {
-   const { email, password } = req.body;
+    const { email, password } = req.body;
 
-   if (!email || !password) {
+    if (!email || !password) {
       return res.status(400).json({ message: 'Email y contraseña son obligatorios' });
     }
 
@@ -72,27 +64,29 @@ router.post('/login', async (req, res) => {
           loginCodigoExpiracion: new Date(Date.now() + MINUTOS_EXPIRACION * 60 * 1000),
           loginIntentos: 0
         }
-       }
-     );
+      }
+    );
 
-     try {
-       await transporte.sendMail({
-         from: `"RazemContent" <${process.env.EMAIL_USER}>`,
-         to: user.email,
-         subject: 'RazemContent: tu código de verificación',
-         text: `Tu código es ${codigo}. Caduca en ${MINUTOS_EXPIRACION} minutos.`,
-         html: plantillaCodigo(codigo)
-       });
-     } catch (errorCorreo) {
-       await users.updateOne({ _id: user._id }, {$unset: CAMPOS_CODIGO });
-       throw errorCorreo;
-     }
+    try {
+      const { error } = await resend.emails.send({
+        from: process.env.EMAIL_FROM,
+        to: user.email,
+        subject: 'RazemContent: tu código de verificación',
+        text: `Tu código es ${codigo}. Caduca en ${MINUTOS_EXPIRACION} minutos.`,
+        html: plantillaCodigo(codigo)
+      });
 
-     res.json({ requiereCodigo: true, message: 'Te enviamos un código al correo' });
+      if (error) throw new Error(error.message);
+    } catch (errorCorreo) {
+      await users.updateOne({ _id: user._id }, { $unset: CAMPOS_CODIGO });
+      throw errorCorreo;
+    }
+
+    res.json({ requiereCodigo: true, message: 'Te enviamos un código al correo' });
 
   } catch (error) {
     console.log(error);
-    res.status(500).json({ message:'Error del servidor' });
+    res.status(500).json({ message: 'Error del servidor' });
   }
 });
 
@@ -113,37 +107,38 @@ router.post('/login/verify', async (req, res) => {
         loginCodigoExpiracion: { $gt: new Date() },
         loginIntentos: { $lt: MAX_INTENTOS }
       },
-      { 
-        $inc: { loginIntentos: 1 } }
-     );
+      {
+        $inc: { loginIntentos: 1 }
+      }
+    );
 
-     const user = modifiedCount ? await users.findOne(filtro) : null;
+    const user = modifiedCount ? await users.findOne(filtro) : null;
 
-     if (!user?.loginCodigoVerificacion ||
+    if (!user?.loginCodigoVerificacion ||
         !(await bcrypt.compare(String(codigo), user.loginCodigoVerificacion))) {
       return res.status(400).json({ message: 'Código incorrecto o caducado' });
-     }
+    }
 
-     await users.updateOne({ _id: user._id }, { $unset: CAMPOS_CODIGO });
+    await users.updateOne({ _id: user._id }, { $unset: CAMPOS_CODIGO });
 
-     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '24h' });
-  
-     res.cookie('token', token, {
-       httpOnly: true,
-       secure: true,
-       sameSite: 'none',
-       maxAge: 24 * 60 * 60 * 1000
-     });
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '24h' });
 
-     res.json({
-       user: { id: user._id, username: user.username, email: user.email },
-       message: 'Login exitoso'
-     });
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      maxAge: 24 * 60 * 60 * 1000
+    });
 
-   } catch (error) {
-     console.log(error);
-     res.status(500).json({ message: 'Error del servidor' });
-   }
+    res.json({
+      user: { id: user._id, username: user.username, email: user.email },
+      message: 'Login exitoso'
+    });
+
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: 'Error del servidor' });
+  }
 });
 
 export default router;
