@@ -3,22 +3,14 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 
 const router = Router();
 
 const MINUTOS_EXPIRACION = 15;
 const MIN_LONGITUD_PASSWORD = 8;
 
-const transporte = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASSWORD
-  }
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const hashToken = (token) => {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -37,20 +29,20 @@ router.post('/forgot-password', async (req, res) => {
     const respuestaGenerica = {
       message: 'Si el email está registrado, recibirás un enlace para restablecer tu contraseña.'
     };
-    
+
     const users = req.app.locals.db.collection('users');
     const user = await users.findOne({ email: String(email) });
 
     if (!user) {
-      return res.json(respuestaGenerica);  
+      return res.json(respuestaGenerica);
     }
 
     const token = crypto.randomBytes(32).toString('hex');
     const expiracion = new Date(Date.now() + MINUTOS_EXPIRACION * 60 * 1000);
-      
+
     await users.updateOne(
-     { _id: user._id },
-     {
+      { _id: user._id },
+      {
         $set: {
           resetPasswordToken: hashToken(token),
           resetPasswordExpiracion: expiracion
@@ -61,9 +53,9 @@ router.post('/forgot-password', async (req, res) => {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
 
     const enlace = `${frontendUrl}/#/reset-password?token=${token}`;
-    
-    await transporte.sendMail({
-      from: `"RazemContent" <${process.env.EMAIL_USER}>`,
+
+    const { error } = await resend.emails.send({
+      from: process.env.EMAIL_FROM,
       to: user.email,
       subject: 'Restablecer contraseña',
       html: `
@@ -83,14 +75,16 @@ router.post('/forgot-password', async (req, res) => {
       `
     });
 
+    if (error) throw new Error(error.message);
+
     res.json(respuestaGenerica);
-    
+
   } catch (error) {
     console.log(error);
-  
+
     res.status(500).json({
-     message: 'Error del servidor'
-   });
+      message: 'Error del servidor'
+    });
   }
 });
 
@@ -170,8 +164,8 @@ router.post('/reset-password', async (req, res) => {
     );
 
     try {
-      await transporte.sendMail({
-        from: `"RazemContent" <${process.env.EMAIL_USER}>`,
+      const { error } = await resend.emails.send({
+        from: process.env.EMAIL_FROM,
         to: user.email,
         subject: 'Tu contraseña ha sido cambiada',
         html: `
@@ -181,6 +175,8 @@ router.post('/reset-password', async (req, res) => {
           <p>Si no has sido tú, contacta con nosotros lo antes posible.</p>
         `
       });
+
+      if (error) throw new Error(error.message);
     } catch (mailError) {
       console.log('No se pudo enviar el email de confirmación:', mailError);
     }
